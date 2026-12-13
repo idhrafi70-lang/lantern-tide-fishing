@@ -1,5 +1,5 @@
 // Lantern Tide — entry point: canvas, input (keyboard + mouse), game loop.
-// 24 species, 12 upgrades, 5 spots, 6 weathers, quests, streaks, day quota.
+// 36 species, 16 upgrades, 7 spots, 6 weathers, quests, contracts, streaks, day quota.
 import { newGame, updateFishing, startCast, releaseCast, hookFish, sellAll, buyUpgrade, travelToSpot, nextDay, say } from "./fishing.js";
 import { drawScene, drawBobber, drawFish, splash, W, H, WATER_Y } from "./art.js";
 import { drawTopBar, drawPanel, drawSceneOverlays, drawTitle, drawHelp } from "./hud.js";
@@ -59,7 +59,7 @@ addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase(); keys[k] = true;
   if (k === " " || k === "arrowup") { e.preventDefault(); press(420, 360); }
   else if (k === "enter" && s.phase === "title") press(420, 360);
-  else if (k >= "1" && k <= "5") travelToSpot(s, Number(k) - 1);
+  else if (k >= "1" && k <= "7") travelToSpot(s, Number(k) - 1);
   else if (k === "s") sellAll(s);
   else if (k === "b") s.tab = "shop";
   else if (k === "l") s.tab = "log";

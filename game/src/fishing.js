@@ -1,6 +1,7 @@
 // Core loop: cast power -> bobber -> bite timing -> tension reel -> catch -> sell/upgrade.
-// Spots, weather, time of day and gear all change which of the 24 species bite.
+// Spots, weather, time of day and gear all change which of the 36 species bite.
 import { SPECIES, SPOTS, WEATHERS, TIMES, UPGRADES, QUEST_POOL, upgradeCost } from "./data.js";
+import { rollContracts, updateContracts } from "./contracts.js";
 import { sfx } from "./audio.js";
 import { WATER_Y } from "./art.js";
 
@@ -14,20 +15,21 @@ export function newGame(seed = 7) {
     rng, seed, phase: "title", tab: "log", day: 1, timeIdx: 3, weatherIdx: 4, spotIdx: 0,
     coins: 140, castsLeft: 12, castsMax: 12, quota: 260, earnedToday: 0, soldToday: 0,
     streak: 0, bestStreak: 0, catchCount: 0, totalCatches: 0, perfects: 0, escapes: 0,
-    log: [], collection: {}, upgrades: {}, quests: [], ambient: [],
+    log: [], collection: {}, upgrades: {}, quests: [], contracts: [], ambient: [],
     power: 0.45, powerDir: 1, bobber: null, lineTo: null, biteTimer: 0, biteWindow: 0,
     hooked: null, tension: 0, stamina: 1, fishDist: 1, fishRun: 0, runDir: 1, reelHeld: false,
     steer: 0, message: "", messageT: 0, card: null, cardT: 0, particles: [], floaters: [],
     shake: 0, dayOver: false, help: false, startedAt: 0, castX: 620, nibbles: 0,
   };
   for (const u of UPGRADES) s.upgrades[u.id] = 0;
-  rollQuests(s); spawnAmbient(s);
+  rollQuests(s); rollContracts(s); spawnAmbient(s);
   return s;
 }
 export function spawnAmbient(s) {
   s.ambient = [];
+  const locals = SPECIES.filter((sp) => sp.rarity <= 2 && sp.spot.includes(s.spotIdx));
   for (let i = 0; i < 9; i++) {
-    const sp = SPECIES[Math.floor(s.rng() * 18)];
+    const sp = locals.length ? locals[Math.floor(s.rng() * locals.length)] : SPECIES[Math.floor(s.rng() * 18)];
     s.ambient.push({ sp, x: 320 + s.rng() * 500, y: WATER_Y + 52 + s.rng() * 205, len: 36 + s.rng() * 48, dir: s.rng() < 0.5 ? 1 : -1, speed: 12 + s.rng() * 26, phase: s.rng() * 9 });
   }
 }
@@ -49,14 +51,19 @@ export function burst(s, x, y, n = 26, col = "#dff4ff", spread = 150) {
 }
 export function floater(s, x, y, text, col = "#ffd257") { s.floaters.push({ x, y, text, col, life: 1.6 }); }
 
+export function spotWeatherMatch(s) {
+  return SPOTS[s.spotIdx].wxBonus === s.weatherIdx;
+}
 function pickSpecies(s, dist01) {
   const spot = SPOTS[s.spotIdx], wth = WEATHERS[s.weatherIdx];
   const kite = lvl(s, "kite") && (wth.name === "Storm Edge" || wth.name === "Low Fog") ? 2 : 1;
-  const rarityBoost = spot.rarityBoost + wth.rarity * kite + lvl(s, "lure") * 0.035 + (s.timeIdx === 4 ? lvl(s, "lantern") * 0.04 : 0) + dist01 * 0.05;
+  const matchBonus = spotWeatherMatch(s) ? 0.05 + lvl(s, "chart") * 0.035 : 0;
+  const rarityBoost = spot.rarityBoost + wth.rarity * kite + matchBonus + lvl(s, "lure") * 0.035 + (s.timeIdx === 4 ? lvl(s, "lantern") * 0.04 : 0) + dist01 * 0.05;
   let total = 0; const weights = SPECIES.map((sp) => {
     let w = [100, 34, 9, 2.4, 0.45][sp.rarity] * Math.pow(1 + rarityBoost * 2.6, sp.rarity);
     if (sp.spot.includes(s.spotIdx)) w *= 2.2; else w *= lvl(s, "sinker") >= 2 && sp.rarity >= 2 ? 0.4 : 0.08;
     if (sp.time.includes(s.timeIdx)) w *= 1.9; else w *= 0.15;
+    if (sp.wx.includes(s.weatherIdx)) w *= 1.85; else w *= 0.68;
     if (sp.pattern === "glow") w *= 1 + lvl(s, "lure") * 0.45 + (s.timeIdx === 4 ? 0.8 : 0);
     if (sp.id === "boot") w = 5;
     total += w; return w;
@@ -102,7 +109,8 @@ export function updateFishing(s, dt, t) {
     if (k >= 1) {
       s.phase = "waiting"; s.castsLeft--; s.nibbles = 0;
       const spot = SPOTS[s.spotIdx], wth = WEATHERS[s.weatherIdx];
-      const biteRate = spot.bite * wth.bite * (1 + lvl(s, "bait") * 0.28);
+      const matchRate = spotWeatherMatch(s) ? 1.18 + lvl(s, "chart") * 0.09 : 1;
+      const biteRate = spot.bite * wth.bite * matchRate * (1 + lvl(s, "bait") * 0.28);
       s.biteTimer = (1.6 + s.rng() * 3.4) / biteRate;
       s.dist01 = Math.max(0, Math.min(1, (s.castX - 480) / 330));
       burst(s, b.x, WATER_Y + 12, 22); sfx.splash();
@@ -131,8 +139,9 @@ export function updateFishing(s, dt, t) {
   if (s.phase === "caught" && s.hooked) {
     const h = s.hooked;
     h.leap = Math.max(0, (h.leap ?? 1) - dt * 0.55);
-    h.x += (330 - h.x) * dt * 1.8; h.y += ((WATER_Y - 120) - h.y) * dt * 1.8;
-    s.lineTo = { x: h.x + h.len * 0.45, y: h.y };
+    h.x += (400 - h.x) * dt * 1.8; h.y += ((WATER_Y - 92) - h.y) * dt * 1.8;
+    // line ends exactly at the leaping fish's mouth (drawn tilted -0.38 rad)
+    s.lineTo = { x: h.x + Math.cos(-0.38) * h.len * 0.52, y: h.y + Math.sin(-0.38) * h.len * 0.52 };
     if (h.leap <= 0 && s.cardT <= 0) { s.phase = "idle"; s.hooked = null; s.lineTo = null; checkDayEnd(s); }
   }
 }
@@ -158,13 +167,13 @@ function updateReel(s, dt, t) {
   const fight = h.sp.fight * wth.tension;
   if (s.reelHeld) {
     const inGreen = s.tension > 0.32 && s.tension < 0.8;
-    s.tension += dt * (0.4 + fight * 0.32) * (h.run > 0.6 ? 1.35 : 0.8);
+    s.tension += dt * (0.4 + fight * 0.32) * (h.run > 0.6 ? 1.35 : 0.8) * (1 - lvl(s, "drag") * 0.13);
     s.fishDist -= dt * (0.19 + lvl(s, "reel") * 0.04) * (inGreen ? 1.3 : 0.8);
-    s.stamina -= dt * (inGreen ? 0.2 : 0.08) * (1 + lvl(s, "reel") * 0.12);
+    s.stamina -= dt * (inGreen ? 0.2 : 0.08) * (1 + lvl(s, "reel") * 0.12 + lvl(s, "circle") * 0.07);
     if (Math.random() < dt * 9) sfx.reelClick();
   } else {
     s.tension -= dt * 0.68;
-    s.fishDist += dt * 0.045 * fight * h.run;
+    s.fishDist += dt * 0.045 * fight * h.run * (1 - lvl(s, "circle") * 0.2);
     s.stamina += dt * 0.018;
   }
   // steering against the run keeps tension down; steering with it spikes it
@@ -197,13 +206,18 @@ export function landFish(s) {
   const value = Math.max(1, Math.round(sp.value * sizeMult * streakMult * coolerMult)) + perfectBonus;
   const isNew = !s.collection[sp.id];
   s.collection[sp.id] = (s.collection[sp.id] || 0) + 1;
-  const entry = { sp, kg: h.kg, value, quality: h.quality, time: TIMES[s.timeIdx], spot: SPOTS[s.spotIdx].short, isNew };
+  const entry = { sp, kg: h.kg, value, quality: h.quality, time: TIMES[s.timeIdx], spot: SPOTS[s.spotIdx].short, spotIdx: s.spotIdx, isNew };
   s.log.unshift(entry); s.earnedToday += value;
   h.value = value; h.isNew = isNew; h.streakMult = streakMult; h.leap = 1.6;
   s.card = entry; s.cardT = 3.4; s.phase = "caught"; s.shake = 0.5;
   sfx.caught(sp.rarity); burst(s, h.x, WATER_Y + 8, 44, sp.rarity >= 3 ? "#ffd257" : "#dff4ff", 210);
-  floater(s, 322, WATER_Y - 150, `+${value} coins`, "#ffd257");
+  floater(s, 300, WATER_Y - 168, `+${value} coins`, "#ffd257");
   advanceTime(s); updateQuests(s, entry);
+  for (const contract of updateContracts(s, entry)) {
+    sfx.quest();
+    say(s, `Contract paid: ${contract.label}  +${contract.paid} coins!`, 3.6);
+    floater(s, 430, 196, `CONTRACT +${contract.paid}`, "#57b8ff");
+  }
 }
 function advanceTime(s) {
   if (s.catchCount % 3 === 0) { s.timeIdx = (s.timeIdx + 1) % TIMES.length; }
@@ -250,8 +264,8 @@ export function travelToSpot(s, idx) {
     say(s, `${spot.name} needs ${spot.unlock} coins to unlock.`, 2.6); sfx.denied(); return false;
   }
   if (!s.unlockedSpots) s.unlockedSpots = [0, 1];
-  if (!s.unlockedSpots.includes(idx)) { s.coins -= spot.unlock; s.unlockedSpots.push(idx); sfx.buy(); say(s, `Unlocked ${spot.name}! ${spot.note}.`, 3); }
-  else say(s, `${spot.name} — ${spot.note}.`, 2.4);
+  if (!s.unlockedSpots.includes(idx)) { s.coins -= spot.unlock; s.unlockedSpots.push(idx); sfx.buy(); say(s, `Unlocked ${spot.name}! ${spot.note}. Loves ${WEATHERS[spot.wxBonus].name}.`, 3); }
+  else say(s, `${spot.name} — ${spot.note}. Loves ${WEATHERS[spot.wxBonus].name}.`, 2.6);
   s.spotIdx = idx; spawnAmbient(s);
   return true;
 }
@@ -270,7 +284,7 @@ export function nextDay(s) {
   s.quota = Math.round(260 * Math.pow(1.32, s.day - 1));
   s.weatherIdx = Math.floor(s.rng() * WEATHERS.length);
   s.timeIdx = 0; s.log = []; s.dayOver = false; s.phase = "idle"; s.card = null;
-  rollQuests(s); spawnAmbient(s); sfx.day();
-  say(s, `Day ${s.day}: ${WEATHERS[s.weatherIdx].name}. Quota ${s.quota} coins, ${s.castsMax} casts.`, 3.6);
+  rollQuests(s); rollContracts(s); spawnAmbient(s); sfx.day();
+  say(s, `Day ${s.day}: ${WEATHERS[s.weatherIdx].name}. Quota ${s.quota} coins, ${s.castsMax} casts, 3 new contracts.`, 3.6);
 }
 export { TIMES, SPOTS, WEATHERS, UPGRADES, upgradeCost };

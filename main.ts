@@ -1,4 +1,4 @@
-// Lantern Tide hand-in (Node 22, standard library only): 24 species, 12 upgrades, 5 spots.
+// Lantern Tide hand-in (Node 22, standard library only): 36 species, 16 upgrades, 7 spots, 12 harbor contracts.
 // The game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -23,7 +23,7 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-const lanternTideEntry = 'Lantern Tide — 24 species, 12 upgrades, 5 spots, weather & streaks';
+const lanternTideEntry = 'Lantern Tide — 36 species, 16 upgrades, 7 spots, 12 harbor contracts';
 console.log(`handing in ${lanternTideEntry}`);
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

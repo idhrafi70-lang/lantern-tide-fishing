@@ -12,7 +12,7 @@ const SKIES = [
 function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
 export function drawFish(c, sp, x, y, len, angle = 0, flip = 1, alpha = 1, wiggle = 0) {
   c.save(); c.translate(x, y); c.rotate(angle); c.scale(flip, 1); c.globalAlpha = alpha;
-  const hgt = len * (sp.id === "ray" ? 0.62 : sp.id === "eel" || sp.id === "ghost" ? 0.2 : 0.36);
+  const hgt = len * (sp.id === "ray" ? 0.62 : sp.id === "eel" || sp.id === "ghost" ? 0.2 : sp.id === "grouper" || sp.id === "bream" ? 0.46 : sp.id === "tuna" || sp.id === "mackerel" ? 0.3 : 0.36);
   const wag = Math.sin(wiggle) * len * 0.06;
   if (sp.pattern === "glow") { const g = c.createRadialGradient(0, 0, 2, 0, 0, len * 0.75); g.addColorStop(0, "rgba(160,240,255,0.5)"); g.addColorStop(1, "rgba(160,240,255,0)"); c.fillStyle = g; c.beginPath(); c.arc(0, 0, len * 0.75, 0, 7); c.fill(); }
   // tail
@@ -129,6 +129,34 @@ export function drawScene(c, s, t) {
     for (const [x, y, r] of [[770, 452, 44], [812, 468, 36], [738, 470, 30]]) { c.beginPath(); c.arc(x, y, r, Math.PI, 7); c.fill(); }
     c.fillStyle = "rgba(255,255,255,0.75)"; c.beginPath(); c.ellipse(772, 452 + Math.sin(t * 3) * 3, 52, 7, 0, 0, 7); c.fill();
   }
+  if (s.spotIdx === 5) { // mangrove maze: arched roots and a low canopy on the right
+    c.strokeStyle = "#3a2c1c"; c.lineWidth = 7; c.lineCap = "round";
+    for (let i = 0; i < 5; i++) {
+      const x = 688 + i * 34;
+      c.beginPath(); c.moveTo(x, WATER_Y + 96); c.quadraticCurveTo(x + 16, WATER_Y - 6, x + 30, WATER_Y - 118 - (i % 2) * 22); c.stroke();
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(x + 8, WATER_Y + 40); c.quadraticCurveTo(x - 14, WATER_Y + 6, x - 22, WATER_Y + 74); c.stroke();
+      c.lineWidth = 7;
+    }
+    c.fillStyle = s.timeIdx >= 3 ? "#12382a" : "#1f6e4a";
+    for (const [x, y, r] of [[700, 292, 44], [756, 268, 52], [812, 296, 42], [728, 316, 38], [788, 320, 36]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    c.fillStyle = "rgba(255,220,130,0.85)";
+    for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(678 + i * 19, 300 + (i % 3) * 17 + Math.sin(t * 2 + i) * 3, 3.2, 0, 7); c.fill(); }
+  }
+  if (s.spotIdx === 6) { // sunken bell reef: coral heads and the old harbor bell underwater
+    c.fillStyle = "#7a4a63";
+    for (const [x, y, r] of [[712, 668, 46], [792, 684, 54], [648, 690, 36]]) { c.beginPath(); c.arc(x, y, r, Math.PI, 7); c.fill(); }
+    c.strokeStyle = "#e56aa0"; c.lineWidth = 5; c.lineCap = "round";
+    for (let i = 0; i < 7; i++) { const x = 640 + i * 28; c.beginPath(); c.moveTo(x, 700); c.quadraticCurveTo(x + Math.sin(t * 1.6 + i) * 8, 656, x + 12, 628 - (i % 3) * 14); c.stroke(); }
+    c.save(); c.translate(742, 596); c.rotate(0.32);
+    c.fillStyle = "#8c7a3a"; c.beginPath(); c.moveTo(-34, 26); c.quadraticCurveTo(-30, -30, 0, -38); c.quadraticCurveTo(30, -30, 34, 26); c.closePath(); c.fill();
+    c.fillStyle = "#c9a84c"; c.fillRect(-38, 24, 76, 9);
+    c.fillStyle = "#5c4c22"; c.beginPath(); c.arc(0, 42, 9, 0, 7); c.fill();
+    c.strokeStyle = "rgba(255,240,190,0.5)"; c.lineWidth = 3; c.beginPath(); c.arc(-8, -2, 22, 2.4, 4.2); c.stroke();
+    c.restore();
+    c.fillStyle = "rgba(220,245,255,0.7)";
+    for (let i = 0; i < 8; i++) { const y = 560 - ((t * 26 + i * 31) % 110); c.beginPath(); c.arc(730 + (i % 4) * 13, y, 2.6, 0, 7); c.fill(); }
+  }
   // ambient fish shadows (species-coloured) under surface
   for (const f of s.ambient) drawFish(c, f.sp, f.x, f.y, f.len, 0, f.dir, 0.38, t * 7 + f.phase);
   // weather fx
@@ -206,11 +234,22 @@ function drawRodAndLine(c, s, t) {
   c.strokeStyle = "#7a5c14"; c.lineWidth = 2; c.beginPath(); c.arc(grip.x + 4, grip.y + 10, 5, 0, 7); c.stroke();
   if (!s.lineTo) return;
   const p = s.lineTo;
-  c.strokeStyle = s.phase === "reeling" && s.tension > 0.78 ? "rgba(255,90,90,0.95)" : "rgba(240,248,255,0.9)";
-  c.lineWidth = s.phase === "reeling" ? 2.4 : 1.8;
-  c.beginPath(); c.moveTo(tip.x, tip.y);
-  const sag = s.phase === "waiting" || s.phase === "bite" ? 34 : 6;
-  c.quadraticCurveTo((tip.x + p.x) / 2, Math.max(tip.y, p.y) + sag, p.x, p.y); c.stroke();
+  // the line itself reads the fight: green in the safe zone, amber straining, red near snap
+  const lineCol = s.phase === "caught" ? "#ffd257"
+    : s.phase === "reeling" ? (s.tension > 0.8 ? "#ff5a4e" : s.tension > 0.62 ? "#ffb26b" : "#7ee08a")
+    : "#f4fbff";
+  const sag = s.phase === "waiting" || s.phase === "bite" ? 34 : 4;
+  const traceLine = () => {
+    c.beginPath(); c.moveTo(tip.x, tip.y);
+    c.quadraticCurveTo((tip.x + p.x) / 2, Math.max(tip.y, p.y) + sag, p.x, p.y); c.stroke();
+  };
+  c.lineCap = "round";
+  c.strokeStyle = "rgba(8,18,30,0.62)"; c.lineWidth = 5; traceLine();
+  c.strokeStyle = lineCol; c.lineWidth = s.phase === "reeling" || s.phase === "caught" ? 3 : 2.4; traceLine();
+  if (s.phase === "reeling" || s.phase === "caught") { // hook bead where line meets mouth
+    c.fillStyle = "#fff"; c.beginPath(); c.arc(p.x, p.y, 4.6, 0, 7); c.fill();
+    c.strokeStyle = "rgba(8,18,30,0.7)"; c.lineWidth = 1.8; c.stroke();
+  }
 }
 export function drawBobber(c, x, y, t, bite) {
   c.save(); c.translate(x, y + Math.sin(t * 3.2) * (bite ? 5 : 2.2));
